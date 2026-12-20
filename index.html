@@ -58,7 +58,7 @@
 <body>
 <header>
   <h1>Stock Metadata Generator <span class="badge">v5</span></h1>
-  <p>Photos, illustrations, vectors and videos to title, description, keywords and categories for Adobe Stock, Shutterstock, Freepik, Vecteezy and more. Works with 15 AI providers: free (Gemini, Groq, OpenRouter, Mistral, Hugging Face, Cohere), paid (OpenAI, Claude, Grok, Together, DeepInfra, Qwen), local and offline (Ollama, LM Studio), or any OpenAI-compatible API.</p>
+  <p>Photos, illustrations, vectors and videos to title, description, keywords and categories for Adobe Stock, Shutterstock, Freepik, Vecteezy and more. Works with 16 AI providers: free (Gemini, Groq, OpenRouter, NVIDIA, Mistral, Hugging Face, Cohere), paid (OpenAI, Claude, Grok, Together, DeepInfra, Qwen), local and offline (Ollama, LM Studio), or any OpenAI-compatible API.</p>
 </header>
 <main>
 
@@ -168,6 +168,9 @@ const PROVIDERS={
     models:["mistral-medium-latest","mistral-small-latest","pixtral-large-latest"],note:"Free 'Experiment' plan available (rate-limited)."},
   huggingface:{name:"Hugging Face",group:"free",api:"openai",base:"https://router.huggingface.co/v1",key:"https://huggingface.co/settings/tokens",
     models:["Qwen/Qwen2.5-VL-7B-Instruct","Qwen/Qwen2.5-VL-72B-Instruct","meta-llama/Llama-4-Scout-17B-16E-Instruct"],note:"Small free monthly credit. Create a token with the 'Make calls to Inference Providers' permission."},
+  nvidia:{name:"NVIDIA (build.nvidia.com)",group:"free",api:"openai",base:"/proxy/nvidia/v1",proxy:true,key:"https://build.nvidia.com/settings/api-keys",
+    models:["nvidia/nemotron-3.5-super-vl-120b-a12b","google/gemma-3-12b-it","nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"],
+    note:"Free API credits for developers (key starts with nvapi-). NVIDIA blocks direct calls from web pages, so open this page with 'Start generator.bat' (or: python serve.py), which passes the requests through your PC."},
   cohere:{name:"Cohere",group:"free",api:"openai",base:"https://api.cohere.com/compatibility/v1",key:"https://dashboard.cohere.com/api-keys",
     models:["command-a-vision-07-2025"],note:"Free trial key (rate-limited, not for commercial use). Use a vision model."},
   openai:{name:"OpenAI (ChatGPT models)",group:"paid",api:"openai",base:"https://api.openai.com/v1",key:"https://platform.openai.com/api-keys",noTemp:true,
@@ -491,7 +494,8 @@ $("lm").onclick=async()=>{
       if(P.api==="gemini") r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":key}});
       else if(P.api==="anthropic") r=await fetch("https://api.anthropic.com/v1/models?limit=100",{headers:anthropicHeaders(key)});
       else r=await fetch(c.base+"/models",{headers:key?{"Authorization":"Bearer "+key}:{}});
-    }catch(e){ throw new Error(P.group==="local"?`cannot reach ${P.name} at ${c.base} - is it running?`:"network/CORS error reaching "+P.name); }
+    }catch(e){ throw new Error(P.proxy?NO_HELPER:P.group==="local"?`cannot reach ${P.name} at ${c.base} - is it running?`:"network/CORS error reaching "+P.name); }
+    if(P.proxy&&!r.headers.get("X-Proxy")) throw new Error(NO_HELPER);
     const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(errText(j)||("HTTP "+r.status));
     let rows;
     if(P.api==="gemini") rows=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>({id:m.name.replace(/^models\//,"")}))
@@ -553,6 +557,7 @@ ${cats}
 - prompt: a concise text-to-image prompt (max 300 characters) that would recreate this image.`:""}
 ${hint?`\nExtra context from the contributor about this batch: ${hint}\n`:""}`;
 }
+const NO_HELPER="This provider needs the local helper: close this page, double-click 'Start generator.bat' in the META-DATA folder (or run: python serve.py), and use the page it opens.";
 function errText(j){ if(!j) return ""; const e=j.error;
   return (e&&(e.message||(typeof e==="string"?e:"")))||j.message||(typeof j.detail==="string"?j.detail:j.detail&&JSON.stringify(j.detail))||""; }
 function anthropicHeaders(key){ return {"x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}; }
@@ -586,10 +591,11 @@ async function callAI(c,images,prompt){
   }
   let r;
   try{ r=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)}); }
-  catch(e){ throw new Error(P.group==="local"
+  catch(e){ throw new Error(P.proxy?NO_HELPER:P.group==="local"
     ? `Cannot reach ${P.name} at ${base}. Is it running? Open this page from http://127.0.0.1 rather than as a file${P.name.startsWith("Ollama")?", or set OLLAMA_ORIGINS=*":", and enable CORS in its server settings"}.`
     : `Network/CORS error reaching ${P.name}. Most often the API key is wrong or the account has no credit (some providers hide error details from web pages); otherwise check your internet connection${P.group==="other"?" and that this API allows browser access":""}.`); }
   const txt=await r.text(); let j; try{j=JSON.parse(txt)}catch(e){j=null}
+  if(P.proxy&&!r.headers.get("X-Proxy")) throw Object.assign(new Error(NO_HELPER),{status:400});
   if(!r.ok){const e=new Error(errText(j)||txt.slice(0,200)||("HTTP "+r.status)); e.status=r.status; throw e}
   let out;
   if(P.api==="gemini") out=j.candidates?.[0]?.content?.parts?.map(x=>x.text).join("");
@@ -601,7 +607,8 @@ async function callAI(c,images,prompt){
   return out;
 }
 function parseJSON(t){
-  t=t.trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+  t=t.replace(/<think>[\s\S]*?<\/think>/gi,"").trim(); // reasoning models may show their thinking first
+  t=t.replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
   const m=t.match(/\{[\s\S]*\}/); return JSON.parse(m?m[0]:t);
 }
 const list=id=>$(id).value.toLowerCase().split(",").map(s=>s.trim()).filter(Boolean);

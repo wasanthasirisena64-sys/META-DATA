@@ -5,7 +5,7 @@ Free, browser-only tool that writes stock metadata (title, description, keywords
 ## AI providers
 | Kind | Providers |
 |---|---|
-| Free / free tier | Google Gemini, Groq, OpenRouter (free models), Mistral, Hugging Face, Cohere |
+| Free / free tier | Google Gemini, Groq, OpenRouter (free models), NVIDIA (needs `serve.py`), Mistral, Hugging Face, Cohere |
 | Paid | OpenAI, Anthropic Claude, xAI Grok, Together AI, DeepInfra, Alibaba Qwen |
 | Local, free and offline | Ollama, LM Studio (nothing leaves your PC) |
 | Other | Any OpenAI-compatible API (enter its base URL) |
@@ -13,7 +13,8 @@ Free, browser-only tool that writes stock metadata (title, description, keywords
 - **List models** asks the provider which models your key can use. On OpenRouter it shows only models that can read images, with FREE ones first.
 - **Backup provider:** if the main provider fails or hits its daily limit, the file is sent to the backup instead. Choose the backup in the main list once to save its key and model.
 - Pick a model that can read images ("vision" models). A text-only model returns an error.
-- Every provider above accepts direct calls from a web page. Fireworks, SambaNova, NVIDIA, GitHub Models, Moonshot and Zhipu block that, so use their models through OpenRouter.
+- Every provider above accepts direct calls from a web page, except NVIDIA. For NVIDIA, start the page with `Start generator.bat` (or `python serve.py`): this small local helper passes NVIDIA requests through your PC. It listens only on 127.0.0.1, forwards only to NVIDIA, and never stores your key.
+- Fireworks, SambaNova, GitHub Models, Moonshot and Zhipu also block web pages. Use their models through OpenRouter, or add them to `PROXIES` in `serve.py`.
 - OpenAI hides error details from web pages, so a wrong key shows up as a "Network/CORS error".
 - Ollama and LM Studio: open the page from `http://127.0.0.1` (see below). For LM Studio, also turn on "Enable CORS" in its server settings.
 
@@ -44,7 +45,7 @@ Files with the same name are one item: `art.eps` + `art.jpg` are processed once,
 Each row also has **copy** links for sites that only have a web form.
 
 ## Use it
-1. Open `index.html`, or serve the folder locally with `python -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000.
+1. Double-click `Start generator.bat` (needs Python). It starts the local helper and opens http://127.0.0.1:8000. Keep its window open while you work. Opening `index.html` directly also works, except for NVIDIA and the local providers.
 2. Pick a provider, click **get a key** next to the key box, and paste the key into the page.
 3. Drop your files, click **Generate metadata**, edit anything you like (or **Redo** one row), then download the export for each site.
 
