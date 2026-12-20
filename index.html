@@ -58,20 +58,24 @@
 <body>
 <header>
   <h1>Stock Metadata Generator <span class="badge">v5</span></h1>
-  <p>Photos, illustrations, vectors and videos to title, description, keywords and categories for Adobe Stock, Shutterstock, Freepik, Vecteezy and more. Uses your own Gemini or Grok API key.</p>
+  <p>Photos, illustrations, vectors and videos to title, description, keywords and categories for Adobe Stock, Shutterstock, Freepik, Vecteezy and more. Works with 15 AI providers: free (Gemini, Groq, OpenRouter, Mistral, Hugging Face, Cohere), paid (OpenAI, Claude, Grok, Together, DeepInfra, Qwen), local and offline (Ollama, LM Studio), or any OpenAI-compatible API.</p>
 </header>
 <main>
 
 <div class="card">
   <h2>AI</h2>
   <div class="grid">
-    <div><label>AI provider</label>
-      <select id="provider"><option value="gemini">Gemini (free tier available)</option><option value="grok">Grok (xAI) - browser may block it</option></select></div>
+    <div><label>AI provider</label><select id="provider"></select></div>
     <div><label>Model (editable)</label><div style="display:flex;gap:8px"><input id="model" list="models"><button id="lm" type="button" title="Ask the provider which models your key can use">List models</button></div><datalist id="models"></datalist></div>
-    <div><label>API key</label><input id="apikey" type="password" placeholder="paste key (stays in this browser)"></div>
+    <div><label>API key <a id="keylink" class="cp" target="_blank" rel="noopener" style="text-transform:none;letter-spacing:0">get a key</a></label><input id="apikey" type="password" placeholder="paste key (stays in this browser)"></div>
     <div><label>Parallel requests / delay (sec)</label>
       <div style="display:flex;gap:8px"><input id="conc" type="number" min="1" max="8" value="1"><input id="delay" type="number" min="0" step="0.5" value="4"></div></div>
   </div>
+  <div class="grid" style="margin-top:12px">
+    <div id="baseRow"><label>API address (base URL)</label><input id="baseurl" placeholder="https://.../v1"></div>
+    <div><label>Backup provider (used when the main one fails or hits its limit)</label><select id="backup"></select></div>
+  </div>
+  <p id="pnote" class="small mute" style="margin:10px 0 0"></p>
 </div>
 
 <div class="card">
@@ -150,7 +154,43 @@ const SS_LC=Object.fromEntries(SS_CATS.map(c=>[c.toLowerCase(),c]));
 // Per-platform limits applied at export time (the editor keeps the full data)
 const LIMITS={adobe:{title:200,kw:49},shutterstock:{desc:200,kw:50},freepik:{kw:50},vecteezy:{kw:50}};
 const MAX_TITLE=200, MAX_DESC=200;
-const MODELS={gemini:["gemini-3.5-flash-lite","gemini-flash-latest","gemini-flash-lite-latest"],grok:["grok-4","grok-4-fast","grok-2-vision-1212"]};
+// AI providers. "openai" = OpenAI-compatible /chat/completions. All of these accept calls straight from a web page
+// (checked Dec 2026). Model names are starting suggestions: "List models" asks the provider what your key can use.
+const PROVIDERS={
+  gemini:{name:"Google Gemini",group:"free",api:"gemini",key:"https://aistudio.google.com/apikey",
+    models:["gemini-3.5-flash-lite","gemini-flash-latest","gemini-flash-lite-latest"],note:"Free tier with daily limits. Accurate and cheap - the best all-round choice."},
+  groq:{name:"Groq",group:"free",api:"openai",base:"https://api.groq.com/openai/v1",key:"https://console.groq.com/keys",maxImages:5,
+    models:["meta-llama/llama-4-scout-17b-16e-instruct","meta-llama/llama-4-maverick-17b-128e-instruct"],note:"Free tier, very fast. Use a vision model (Llama 4 Scout / Maverick). Max 5 images per request."},
+  openrouter:{name:"OpenRouter (300+ models, some free)",group:"free",api:"openai",base:"https://openrouter.ai/api/v1",key:"https://openrouter.ai/keys",
+    models:["google/gemini-2.5-flash","openai/gpt-4.1-mini","anthropic/claude-haiku-5-5","qwen/qwen2.5-vl-72b-instruct:free","meta-llama/llama-4-maverick:free"],
+    note:"One key for Google, OpenAI, Claude, Meta, Qwen, Mistral and more. Click List models: it shows only models that can see images, FREE ones first (free ones have lower daily limits)."},
+  mistral:{name:"Mistral",group:"free",api:"openai",base:"https://api.mistral.ai/v1",key:"https://console.mistral.ai/api-keys",
+    models:["mistral-medium-latest","mistral-small-latest","pixtral-large-latest"],note:"Free 'Experiment' plan available (rate-limited)."},
+  huggingface:{name:"Hugging Face",group:"free",api:"openai",base:"https://router.huggingface.co/v1",key:"https://huggingface.co/settings/tokens",
+    models:["Qwen/Qwen2.5-VL-7B-Instruct","Qwen/Qwen2.5-VL-72B-Instruct","meta-llama/Llama-4-Scout-17B-16E-Instruct"],note:"Small free monthly credit. Create a token with the 'Make calls to Inference Providers' permission."},
+  cohere:{name:"Cohere",group:"free",api:"openai",base:"https://api.cohere.com/compatibility/v1",key:"https://dashboard.cohere.com/api-keys",
+    models:["command-a-vision-07-2025"],note:"Free trial key (rate-limited, not for commercial use). Use a vision model."},
+  openai:{name:"OpenAI (ChatGPT models)",group:"paid",api:"openai",base:"https://api.openai.com/v1",key:"https://platform.openai.com/api-keys",noTemp:true,
+    models:["gpt-5-mini","gpt-5","gpt-4.1-mini","gpt-4o-mini"],note:"Paid, pay per use. The mini models are cheap and good for metadata."},
+  anthropic:{name:"Anthropic Claude",group:"paid",api:"anthropic",key:"https://console.anthropic.com/settings/keys",
+    models:["claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5"],note:"Paid, pay per use. Opus 5.5 is the most capable, Sonnet 5.5 is the middle option, and Haiku 5.5 is by far the cheapest for big batches."},
+  grok:{name:"xAI Grok",group:"paid",api:"openai",base:"https://api.x.ai/v1",key:"https://console.x.ai",
+    models:["grok-4","grok-4-fast","grok-2-vision-1212"],note:"Paid, pay per use."},
+  together:{name:"Together AI",group:"paid",api:"openai",base:"https://api.together.xyz/v1",key:"https://api.together.ai/settings/api-keys",
+    models:["meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8","Qwen/Qwen2.5-VL-72B-Instruct"],note:"Paid, low prices for open models. Use a vision model."},
+  deepinfra:{name:"DeepInfra",group:"paid",api:"openai",base:"https://api.deepinfra.com/v1/openai",key:"https://deepinfra.com/dash/api_keys",
+    models:["meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8","Qwen/Qwen2.5-VL-32B-Instruct"],note:"Paid, very low prices for open models. Use a vision model."},
+  qwen:{name:"Alibaba Qwen (Model Studio)",group:"paid",api:"openai",base:"https://dashscope-intl.aliyuncs.com/compatible-mode/v1",key:"https://modelstudio.console.alibabacloud.com/",
+    models:["qwen-vl-max","qwen-vl-plus","qwen3-vl-plus"],note:"Paid, with a free starter quota for new accounts. Use a -vl (vision) model."},
+  ollama:{name:"Ollama (on this PC)",group:"local",api:"openai",base:"http://127.0.0.1:11434/v1",nokey:true,key:"https://ollama.com/download",
+    models:["gemma3","qwen2.5vl","llava"],note:"Free and offline: nothing leaves your PC. Install Ollama, then run 'ollama pull gemma3' once. Open this page from http://127.0.0.1 (not as a file), or set OLLAMA_ORIGINS=*."},
+  lmstudio:{name:"LM Studio (on this PC)",group:"local",api:"openai",base:"http://127.0.0.1:1234/v1",nokey:true,key:"https://lmstudio.ai",
+    models:[],note:"Free and offline. Load a vision model, start the local server, and turn on 'Enable CORS' in its server settings. Click List models."},
+  custom:{name:"Custom (any OpenAI-compatible API)",group:"other",api:"openai",base:"",
+    models:[],note:"Any service with an OpenAI-style /chat/completions endpoint that allows browser access. Enter its base URL (ending in /v1) and key."}
+};
+const GROUPS={free:"Free / free tier",paid:"Paid",local:"Local - free and offline",other:"Other"};
+const MODELS=Object.fromEntries(Object.entries(PROVIDERS).map(([k,v])=>[k,v.models]));
 
 // File types
 const IMG_NATIVE=[".jpg",".jpeg",".png",".webp",".gif",".bmp",".avif"];
@@ -181,20 +221,36 @@ let running=false, stopFlag=false;
 // ======================================================================
 // Settings (persisted in this browser)
 // ======================================================================
+const provOptions=(none)=>(none?`<option value="">None</option>`:"")+Object.entries(GROUPS).map(([g,label])=>`<optgroup label="${label}">`+
+  Object.entries(PROVIDERS).filter(([,v])=>v.group===g).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join("")+"</optgroup>").join("");
+$("provider").innerHTML=provOptions(false); $("backup").innerHTML=provOptions(true);
+// settings of any provider, as saved in this browser (the backup provider uses these)
+function cfgOf(p){ const P=PROVIDERS[p];
+  if(p===$("provider").value) return {p,P,key:$("apikey").value.trim(),model:$("model").value.trim(),base:($("baseurl").value.trim()||P.base||"").replace(/\/+$/,"")};
+  return {p,P,key:store.get("key_"+p).trim(),model:(store.get("model3_"+p)||P.models[0]||"").trim(),base:(store.get("base_"+p)||P.base||"").replace(/\/+$/,"")}; }
 function fillModels(){
-  const p=$("provider").value;
-  $("models").innerHTML=MODELS[p].map(m=>`<option value="${m}">`).join("");
-  $("model").value=store.get("model3_"+p)||MODELS[p][0];
+  const p=$("provider").value, P=PROVIDERS[p];
+  $("models").innerHTML=P.models.map(m=>`<option value="${m}">`).join("");
+  $("model").value=store.get("model3_"+p)||P.models[0]||"";
   $("apikey").value=store.get("key_"+p);
+  $("apikey").placeholder=P.nokey?"not needed (optional)":"paste key (stays in this browser)";
+  $("baseRow").style.display=P.api==="openai"?"":"none";
+  $("baseurl").value=store.get("base_"+p)||P.base||""; $("baseurl").placeholder=P.base||"https://your-service.com/v1";
+  $("keylink").style.display=P.key?"":"none"; if(P.key){ $("keylink").href=P.key; $("keylink").textContent=P.nokey?"download":"get a key"; }
+  $("pnote").textContent=P.note+" The backup provider uses the key and model you saved for it (choose it here once to set them).";
+  $("lm").textContent="List models";
 }
 ["hint","extra","banned","genmodel","kwn","frames","ctype","conc","delay","ext"].forEach(k=>{const v=store.get(k); if(v) $(k).value=v;
   $(k).addEventListener("input",()=>store.set(k,$(k).value)); $(k).addEventListener("change",()=>store.set(k,$(k).value));});
 $("aigen").checked=store.get("aigen")==="1";
 $("aigen").onchange=()=>{store.set("aigen",$("aigen").checked?"1":"");render()};
-$("provider").value=store.get("provider")||"gemini";
+$("provider").value=PROVIDERS[store.get("provider")]?store.get("provider"):"gemini";
+$("backup").value=PROVIDERS[store.get("backup")]?store.get("backup"):"";
 $("provider").onchange=()=>{store.set("provider",$("provider").value);fillModels()};
+$("backup").onchange=()=>store.set("backup",$("backup").value);
 $("model").oninput=()=>store.set("model3_"+$("provider").value,$("model").value);
 $("apikey").oninput=()=>store.set("key_"+$("provider").value,$("apikey").value);
+$("baseurl").oninput=()=>store.set("base_"+$("provider").value,$("baseurl").value);
 fillModels();
 
 // ======================================================================
@@ -425,21 +481,33 @@ window.showBig=id=>{const it=items.find(i=>i.id===id); if(!it||!it.b64) return;
 // ======================================================================
 const BAD_MODELS=new Set();
 $("lm").onclick=async()=>{
-  const key=$("apikey").value.trim(), p=$("provider").value;
-  if(!key){alert("Paste your API key first.");return}
+  const c=cfgOf($("provider").value), {p,P,key}=c;
+  if(!key&&!P.nokey){alert("Paste your API key first.");return}
+  if(P.api==="openai"&&!c.base){alert("Enter the API address (base URL) first.");return}
   $("lm").disabled=true; $("lm").textContent="Loading...";
   try{
-    const r=p==="gemini"
-      ? await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":key}})
-      : await fetch("https://api.x.ai/v1/models",{headers:{"Authorization":"Bearer "+key}});
-    const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||j.error||("HTTP "+r.status));
-    let names=p==="gemini"
-      ? (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""))
-      : (j.data||[]).map(m=>m.id);
-    names=names.filter(n=>!/tts|image|embed|live|audio|veo|imagen|aqa|robot|computer|native/i.test(n));
-    if(!names.length) throw new Error("no usable models returned");
-    names.sort((a,b)=>(/lite/.test(b)-/lite/.test(a))||a.localeCompare(b));
-    $("models").innerHTML=names.map(m=>`<option value="${m}">`).join("");
+    let r;
+    try{
+      if(P.api==="gemini") r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":key}});
+      else if(P.api==="anthropic") r=await fetch("https://api.anthropic.com/v1/models?limit=100",{headers:anthropicHeaders(key)});
+      else r=await fetch(c.base+"/models",{headers:key?{"Authorization":"Bearer "+key}:{}});
+    }catch(e){ throw new Error(P.group==="local"?`cannot reach ${P.name} at ${c.base} - is it running?`:"network/CORS error reaching "+P.name); }
+    const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(errText(j)||("HTTP "+r.status));
+    let rows;
+    if(P.api==="gemini") rows=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>({id:m.name.replace(/^models\//,"")}))
+      .filter(m=>!/tts|image|embed|live|audio|veo|imagen|aqa|robot|computer|native/i.test(m.id));
+    else{
+      rows=(Array.isArray(j)?j:(j.data||j.models||[])).map(m=>({id:m.id||m.name,
+        vision:m.architecture?(m.architecture.input_modalities||[]).includes("image"):undefined,
+        free:/:free$/.test(m.id||"")||!!(m.pricing&&+m.pricing.prompt===0&&+m.pricing.completion===0)}))
+        .filter(m=>m.id&&!/embed|tts|whisper|dall-e|gpt-image|moderation|rerank|transcri|speech|audio|realtime|sora|imagen|veo/i.test(m.id));
+      if(rows.some(m=>m.vision!==undefined)) rows=rows.filter(m=>m.vision); // OpenRouter says which models can see images
+    }
+    if(!rows.length) throw new Error("no usable models returned");
+    const cheap=s=>/lite|mini|flash|haiku|small|scout/.test(s)?1:0;
+    rows.sort((a,b)=>(b.free-a.free)||(cheap(b.id)-cheap(a.id))||a.id.localeCompare(b.id));
+    const names=rows.map(m=>m.id);
+    $("models").innerHTML=rows.map(m=>`<option value="${esc(m.id)}">${m.free?"FREE":""}</option>`).join("");
     log("Models for this key: "+names.join(", "));
     const cur=$("model").value.trim();
     if(!names.includes(cur)||BAD_MODELS.has(cur)){
@@ -485,24 +553,51 @@ ${cats}
 - prompt: a concise text-to-image prompt (max 300 characters) that would recreate this image.`:""}
 ${hint?`\nExtra context from the contributor about this batch: ${hint}\n`:""}`;
 }
-async function callAI(images,prompt){
-  const p=$("provider").value, model=$("model").value.trim(), key=$("apikey").value.trim();
+function errText(j){ if(!j) return ""; const e=j.error;
+  return (e&&(e.message||(typeof e==="string"?e:"")))||j.message||(typeof j.detail==="string"?j.detail:j.detail&&JSON.stringify(j.detail))||""; }
+function anthropicHeaders(key){ return {"x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}; }
+function pickImages(images,max){ if(!max||images.length<=max) return images;
+  return Array.from({length:max},(_,i)=>images[Math.round(i*(images.length-1)/(max-1||1))]); }
+async function callAI(c,images,prompt){
+  const {P,model,key,base}=c;
+  if(!model) throw Object.assign(new Error("no model chosen for "+P.name),{status:400});
+  if(!key&&!P.nokey) throw Object.assign(new Error("no API key saved for "+P.name),{status:401});
+  images=pickImages(images,P.maxImages);
   let url,headers={"Content-Type":"application/json"},body;
-  if(p==="gemini"){
+  if(P.api==="gemini"){
     url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     headers["x-goog-api-key"]=key;
     body={contents:[{parts:[{text:prompt},...images.map(b=>({inline_data:{mime_type:"image/jpeg",data:b}}))]}],
           generationConfig:{temperature:0.3,responseMimeType:"application/json"}};
+  }else if(P.api==="anthropic"){
+    url="https://api.anthropic.com/v1/messages"; Object.assign(headers,anthropicHeaders(key));
+    body={model,max_tokens:16000,messages:[{role:"user",content:[
+      ...images.map(b=>({type:"image",source:{type:"base64",media_type:"image/jpeg",data:b}})),{type:"text",text:prompt}]}]};
+    // current Claude models: low effort is plenty for metadata; Opus/Sonnet 5.x retry on another model if a safety filter declines
+    if(/^claude-(opus|sonnet|haiku|fable|mythos)-5|^claude-(opus-4-[678]|sonnet-4-6)/.test(model)) body.output_config={effort:"low"};
+    if(/^claude-(opus-5|sonnet-5-5|fable-5)/.test(model)){ headers["anthropic-beta"]="server-side-fallback-2026-07-01"; body.fallbacks="default"; }
   }else{
-    url="https://api.x.ai/v1/chat/completions"; headers["Authorization"]="Bearer "+key;
-    body={model,temperature:0.3,messages:[{role:"user",content:[
+    if(!base) throw Object.assign(new Error("no API address (base URL) set for "+P.name),{status:400});
+    url=base+"/chat/completions"; if(key) headers["Authorization"]="Bearer "+key;
+    if(/openrouter\.ai/.test(base)){ headers["HTTP-Referer"]=location.origin; headers["X-Title"]="Stock Metadata Generator"; }
+    body={model,messages:[{role:"user",content:[
       ...images.map(b=>({type:"image_url",image_url:{url:"data:image/jpeg;base64,"+b}})),{type:"text",text:prompt}]}]};
+    if(!P.noTemp) body.temperature=0.3;
   }
-  const r=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)});
+  let r;
+  try{ r=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)}); }
+  catch(e){ throw new Error(P.group==="local"
+    ? `Cannot reach ${P.name} at ${base}. Is it running? Open this page from http://127.0.0.1 rather than as a file${P.name.startsWith("Ollama")?", or set OLLAMA_ORIGINS=*":", and enable CORS in its server settings"}.`
+    : `Network/CORS error reaching ${P.name}. Most often the API key is wrong or the account has no credit (some providers hide error details from web pages); otherwise check your internet connection${P.group==="other"?" and that this API allows browser access":""}.`); }
   const txt=await r.text(); let j; try{j=JSON.parse(txt)}catch(e){j=null}
-  if(!r.ok){const e=new Error((j&&(j.error?.message||j.error))||txt.slice(0,200)||("HTTP "+r.status)); e.status=r.status; throw e}
-  const out=p==="gemini"? j.candidates?.[0]?.content?.parts?.map(x=>x.text).join("") : j.choices?.[0]?.message?.content;
-  if(!out) throw new Error("empty response (possibly blocked by safety filter)");
+  if(!r.ok){const e=new Error(errText(j)||txt.slice(0,200)||("HTTP "+r.status)); e.status=r.status; throw e}
+  let out;
+  if(P.api==="gemini") out=j.candidates?.[0]?.content?.parts?.map(x=>x.text).join("");
+  else if(P.api==="anthropic"){
+    if(j.stop_reason==="refusal") throw Object.assign(new Error("Claude declined this image (safety filter)"),{status:400});
+    out=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+  }else{ const m=j.choices?.[0]?.message?.content; out=Array.isArray(m)?m.map(x=>x.text||"").join(""):m; }
+  if(!out) throw new Error("empty response (possibly blocked by safety filter, or the model cannot read images)");
   return out;
 }
 function parseJSON(t){
@@ -540,25 +635,32 @@ async function processItem(it){
   if(!it.b64) return;
   it.status="working"; it.error=""; render();
   log("AI: sending "+it.name+(it.frames?` (${it.frames.length} frames)`:""));
-  try{
-    let lastErr;
+  const chain=[$("provider").value,$("backup").value].filter((x,i,a)=>x&&a.indexOf(x)===i);
+  let lastErr;
+  for(const [n,p] of chain.entries()){
+    const c=cfgOf(p);
+    if(n>0) log(`AI: ${it.name}: trying backup provider ${c.P.name} (${c.model})`);
     for(let a=0;a<4;a++){
-      try{ const m=cleanMeta(parseJSON(await callAI(it.frames||[it.b64],buildPrompt(it))),it); Object.assign(it,m); it.status="done"; lastErr=null; break; }
-      catch(e){ lastErr=e; if(e.status===400||e.status===401||e.status===403||e.status===404) break;
+      try{ const m=cleanMeta(parseJSON(await callAI(c,it.frames||[it.b64],buildPrompt(it))),it); Object.assign(it,m); it.status="done"; lastErr=null; break; }
+      catch(e){ lastErr=e; e.message=c.P.name+": "+e.message;
+        if(e.status===400||e.status===401||e.status===403||e.status===404||!e.status&&/Cannot reach|Network\/CORS/.test(e.message)) break;
+        if(e.status===429&&chain.length>n+1&&a>=1) break;   // out of quota: move on to the backup sooner
         log(`AI: retry ${a+1} for ${it.name}: ${e.message}`);
         await sleep(e.status===429?(8000*(a+1)):(2000*(a+1))); }
     }
-    if(lastErr) throw lastErr;
-    log("AI: done "+it.name);
-  }catch(e){ it.status="error"; it.error=e.message||String(e);
-    if(/failed to fetch|networkerror/i.test(it.error)) it.error="Network/CORS error - check internet and key; Grok often blocks browser calls, use Gemini.";
-    if(/no longer available|not found|not supported|deprecated/i.test(it.error)){ BAD_MODELS.add($("model").value.trim()); it.error+=" -> Click 'List models' and pick another model, then 'Retry failed'."; }
+    if(!lastErr) break;
+    if(n===0&&/no longer available|not found|not supported|deprecated|does not exist|invalid model/i.test(lastErr.message)) BAD_MODELS.add(c.model);
+  }
+  if(!lastErr){ log("AI: done "+it.name); }
+  else{ it.status="error"; it.error=lastErr.message||String(lastErr);
+    if(/no longer available|not found|not supported|deprecated|does not exist|invalid model/i.test(it.error)) it.error+=" -> Click 'List models' and pick another model, then 'Retry failed'.";
+    if(/image|vision|multimodal/i.test(it.error)&&lastErr.status===400) it.error+=" -> This model may not read images: pick a vision model.";
     log(`AI: FAILED ${it.name}: ${it.error}`); }
   render();
 }
 async function run(pick){
   if(running) return;
-  if(!$("apikey").value.trim()){alert("Paste your API key first.");return}
+  if(!$("apikey").value.trim()&&!PROVIDERS[$("provider").value].nokey){alert("Paste your API key first.");return}
   running=true; stopFlag=false; setButtons();
   const queue=items.filter(pick);
   queue.forEach(i=>{if(i.status==="error"||i.status==="done"){i.status="queued"; if(!i.b64) i.pp=null;}});

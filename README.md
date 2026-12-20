@@ -2,6 +2,21 @@
 
 Free, browser-only tool that writes stock metadata (title, description, keywords, categories, flags) for **photos, illustrations, vectors and videos**, using your own **Gemini** (or Grok) API key. No server, no install, no GPU.
 
+## AI providers
+| Kind | Providers |
+|---|---|
+| Free / free tier | Google Gemini, Groq, OpenRouter (free models), Mistral, Hugging Face, Cohere |
+| Paid | OpenAI, Anthropic Claude, xAI Grok, Together AI, DeepInfra, Alibaba Qwen |
+| Local, free and offline | Ollama, LM Studio (nothing leaves your PC) |
+| Other | Any OpenAI-compatible API (enter its base URL) |
+
+- **List models** asks the provider which models your key can use. On OpenRouter it shows only models that can read images, with FREE ones first.
+- **Backup provider:** if the main provider fails or hits its daily limit, the file is sent to the backup instead. Choose the backup in the main list once to save its key and model.
+- Pick a model that can read images ("vision" models). A text-only model returns an error.
+- Every provider above accepts direct calls from a web page. Fireworks, SambaNova, NVIDIA, GitHub Models, Moonshot and Zhipu block that, so use their models through OpenRouter.
+- OpenAI hides error details from web pages, so a wrong key shows up as a "Network/CORS error".
+- Ollama and LM Studio: open the page from `http://127.0.0.1` (see below). For LM Studio, also turn on "Enable CORS" in its server settings.
+
 ## Supported files
 | Type | Formats | How the preview is made |
 |---|---|---|
@@ -29,19 +44,18 @@ Files with the same name are one item: `art.eps` + `art.jpg` are processed once,
 Each row also has **copy** links for sites that only have a web form.
 
 ## Use it
-1. Open the GitHub Pages link of this repo (Settings > Pages), or open `index.html` through any static host.
-2. Get a free Gemini key at https://aistudio.google.com and paste it into the page.
+1. Open `index.html`, or serve the folder locally with `python -m http.server 8000 --bind 127.0.0.1` and open http://127.0.0.1:8000.
+2. Pick a provider, click **get a key** next to the key box, and paste the key into the page.
 3. Drop your files, click **Generate metadata**, edit anything you like (or **Redo** one row), then download the export for each site.
 
 Tips: use the **Hint** box for the whole batch (for example "business roadmap infographic vector"). On the free Gemini tier keep parallel = 1 and delay 4-6 seconds. Each video costs as many images as the "Video frames" setting.
 
 ## Privacy
-- Everything runs in your browser. Your API key is stored only in your browser's localStorage.
-- Only small preview images (max 1024 px, or a few 768 px video frames) are sent to Google Gemini (or xAI). Original files and videos are never uploaded.
+- Everything runs in your browser. Your API keys are stored only in your browser's localStorage.
+- Only small preview images (max 1024 px, or a few 768 px video frames) are sent to the AI provider you choose. With Ollama or LM Studio nothing leaves your PC. Original files and videos are never uploaded.
 - The ZIP export writes into copies of your JPGs. EXIF, colour profiles and Photoshop clipping paths are kept. Any existing XMP is replaced.
 
 ## Notes
-- Grok (xAI) is included, but browsers may block direct calls to its API (CORS). Gemini is the reliable choice.
 - Adobe categories are forced to a valid number (1-21), and Shutterstock categories to names on their list.
 - "Always add" keywords are placed after the AI's top 10, so they are never cut off by the keyword limit.
 - Banned words match whole words only ("art" no longer removes "heart").
