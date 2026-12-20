@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock Metadata Generator</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--mute:#6b7380;--line:#e3e6ea;--accent:#2563eb;--bad:#c0392b;--ok:#1a7f4b;--warn:#b7791f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+  header{padding:18px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+  h1{margin:0;font-size:18px} header p{margin:2px 0 0;color:var(--mute)}
+  h2{font-size:13px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+  main{max-width:1320px;margin:0 auto;padding:20px 24px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  label{display:block;font-weight:600;font-size:12px;margin-bottom:4px;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
+  label.inline{display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);font-size:13px;margin:0}
+  label.inline input{width:auto}
+  input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:inherit}
+  textarea{resize:vertical}
+  #drop{border:2px dashed #b9c0ca;border-radius:10px;padding:26px;text-align:center;color:var(--mute);cursor:pointer}
+  #drop.over{border-color:var(--accent);background:#eef4ff}
+  button{padding:9px 16px;border:1px solid var(--line);border-radius:6px;background:#fff;font:inherit;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.sm{padding:3px 8px;font-size:12px}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .mute{color:var(--mute)} .small{font-size:12px}
+  progress{flex:1;min-width:160px;height:10px}
+  table{width:100%;border-collapse:collapse}
+  th,td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top;text-align:left}
+  th{font-size:12px;color:var(--mute);text-transform:uppercase}
+  td img.th{width:120px;height:96px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;display:block;cursor:zoom-in}
+  .ph{width:120px;height:96px;background:#eee;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--mute);text-align:center;padding:4px}
+  #lb{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9;align-items:center;justify-content:center;cursor:zoom-out;flex-wrap:wrap;gap:8px;padding:20px;overflow:auto}
+  #lb img{max-width:92vw;max-height:88vh;background:#fff;border-radius:8px}
+  #lb.multi img{max-width:45vw;max-height:44vh}
+  #log{margin:8px 0 0;max-height:260px;overflow:auto;background:#111;color:#cfe;padding:10px;border-radius:6px;font:12px/1.4 monospace;white-space:pre-wrap}
+  details summary{cursor:pointer;font-weight:600}
+  td .fn{font-size:12px;word-break:break-all;margin-top:4px;max-width:170px}
+  td textarea{min-height:54px}
+  .count{font-size:11px;color:var(--mute)} .count.bad{color:var(--bad);font-weight:700} .count.warn{color:var(--warn)}
+  .status-ok{color:var(--ok)} .status-err{color:var(--bad)}
+  .badge{display:inline-block;padding:1px 7px;border-radius:10px;background:#eef1f5;font-size:11px}
+  .kind{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.04em;margin-top:4px}
+  .k-photo{background:#e0f2fe;color:#075985}.k-illustration{background:#fce7f3;color:#9d174d}.k-vector{background:#ede9fe;color:#5b21b6}.k-video{background:#dcfce7;color:#166534}
+  .fl{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+  .fl label.inline{font-size:12px}
+  .cp{font-size:11px;color:var(--accent);cursor:pointer;margin-left:6px;user-select:none}
+  .exports{display:flex;gap:8px;flex-wrap:wrap}
+  .exports button{display:flex;flex-direction:column;align-items:flex-start;min-width:150px}
+  .exports button span{font-size:11px;color:var(--mute)}
+  .exports button:disabled span{color:inherit}
+  .sub{font-size:11px;color:var(--mute);margin:6px 0 2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Stock Metadata Generator <span class="badge">v5</span></h1>
+  <p>Photos, illustrations, vectors and videos to title, description, keywords and categories for Adobe Stock, Shutterstock, Freepik, Vecteezy and more. Uses your own Gemini or Grok API key.</p>
+</header>
+<main>
+
+<div class="card">
+  <h2>AI</h2>
+  <div class="grid">
+    <div><label>AI provider</label>
+      <select id="provider"><option value="gemini">Gemini (free tier available)</option><option value="grok">Grok (xAI) - browser may block it</option></select></div>
+    <div><label>Model (editable)</label><div style="display:flex;gap:8px"><input id="model" list="models"><button id="lm" type="button" title="Ask the provider which models your key can use">List models</button></div><datalist id="models"></datalist></div>
+    <div><label>API key</label><input id="apikey" type="password" placeholder="paste key (stays in this browser)"></div>
+    <div><label>Parallel requests / delay (sec)</label>
+      <div style="display:flex;gap:8px"><input id="conc" type="number" min="1" max="8" value="1"><input id="delay" type="number" min="0" step="0.5" value="4"></div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Batch settings</h2>
+  <div class="grid">
+    <div><label>Hint for the AI (optional, whole batch)</label>
+      <input id="hint" placeholder="e.g. business roadmap infographic, flat vector, SaaS"></div>
+    <div><label>Always add keywords (comma separated)</label><input id="extra" placeholder="vector, infographic, template"></div>
+    <div><label>Banned words (comma separated)</label><input id="banned" placeholder="brand names, etc."></div>
+    <div><label>Content type</label>
+      <select id="ctype"><option value="auto">Auto-detect per file</option><option value="photo">All photos</option><option value="illustration">All illustrations (raster)</option><option value="vector">All vectors</option><option value="video">All videos</option></select></div>
+  </div>
+  <div class="grid" style="margin-top:12px">
+    <div><label>Keywords to generate</label><input id="kwn" type="number" min="10" max="50" value="49"></div>
+    <div><label>Video frames sent to AI</label><input id="frames" type="number" min="1" max="8" value="4"></div>
+    <div><label>Filename in CSV</label>
+      <select id="ext"><option value="">Keep the file's own name</option><option value=".eps">Force .eps</option><option value=".ai">Force .ai</option><option value=".svg">Force .svg</option><option value=".jpg">Force .jpg</option><option value=".png">Force .png</option><option value=".mp4">Force .mp4</option><option value=".mov">Force .mov</option></select></div>
+    <div><label>Generative AI content</label>
+      <label class="inline"><input type="checkbox" id="aigen"> Made with AI (adds a prompt for Freepik)</label>
+      <input id="genmodel" placeholder="Generator, e.g. Midjourney 7" style="margin-top:6px"></div>
+  </div>
+  <p class="small mute" style="margin:10px 0 0">Free Gemini keys have low per-minute limits: keep parallel = 1 and delay 4-6 seconds. <b>EPS / AI</b> are drawn in your browser by Ghostscript (~15 MB download the first time). <b>TIFF / PSD</b> readers load on demand. <b>Videos</b>: a few frames are taken in your browser; the video itself is never uploaded. Only small preview images go to the AI you choose.</p>
+</div>
+
+<div class="card">
+  <div id="drop">Drop files here or click to choose<br>
+    <span class="small">Images: JPG, PNG, WEBP, GIF, BMP, AVIF, TIFF, PSD &nbsp;·&nbsp; Vectors: SVG, EPS, AI, PDF &nbsp;·&nbsp; Video: MP4, MOV, M4V, WEBM (+ any video with a same-name JPG)</span><br>
+    <span class="small">Tip: drop a vector together with its JPG preview (same name) and they are treated as one item.</span></div>
+  <input id="picker" type="file" multiple hidden>
+  <div class="row">
+    <button class="primary" id="go" disabled>Generate metadata</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="retry" disabled>Retry failed</button>
+    <button id="clear">Clear all</button>
+    <progress id="bar" value="0" max="1"></progress><span id="stat" class="mute small"></span>
+  </div>
+  <div class="row" id="prow" style="display:none"><span class="small mute" style="min-width:60px">Previews</span>
+    <progress id="pbar" value="0" max="1"></progress><span id="pstat" class="small mute"></span></div>
+  <div id="engine" class="small mute" style="margin-top:6px"></div>
+</div>
+
+<div class="card" id="expcard" style="display:none">
+  <h2>Export</h2>
+  <div class="exports">
+    <button data-exp="adobe"><b>Adobe Stock CSV</b><span>Filename, Title, Keywords, Category</span></button>
+    <button data-exp="shutterstock"><b>Shutterstock CSV</b><span>Description, Keywords, Categories, flags</span></button>
+    <button data-exp="freepik"><b>Freepik CSV</b><span>; separated, with Prompt + Model</span></button>
+    <button data-exp="vecteezy"><b>Vecteezy CSV</b><span>Filename, Title, Description, Keywords</span></button>
+    <button data-exp="generic"><b>Generic CSV</b><span>All fields, for any other site</span></button>
+    <button data-exp="json"><b>JSON</b><span>Full data, for backups or scripts</span></button>
+    <button data-exp="embed"><b>JPGs with metadata (ZIP)</b><span>IPTC + XMP written into the files</span></button>
+  </div>
+  <p class="small mute" style="margin:10px 0 0"><b>Dreamstime, 123RF, Depositphotos, Alamy, Pond5 (photos), iStock</b> read the title, description and keywords that are written inside JPG files, so upload the JPGs from the ZIP there. Vectors uploaded with a JPG preview of the same name get the metadata in that JPG too. For sites with no CSV, use the <i>copy</i> links in each row.</p>
+</div>
+
+<details class="card" id="logbox"><summary>Activity log (open this if something fails)</summary><pre id="log"></pre></details>
+<div id="lb" onclick="this.style.display='none'"></div>
+
+<div class="card" id="results" style="display:none;overflow-x:auto">
+  <table>
+    <thead><tr><th style="width:190px">File</th><th style="width:28%">Title &amp; description</th><th>Keywords</th><th style="width:220px">Categories &amp; flags</th><th style="width:90px">Status</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+// ======================================================================
+// Reference data
+// ======================================================================
+const CATS={1:"Animals",2:"Buildings and Architecture",3:"Business",4:"Drinks",5:"The Environment",6:"States of Mind",7:"Food",8:"Graphic Resources",9:"Hobbies and Leisure",10:"Industry",11:"Landscapes",12:"Lifestyle",13:"People",14:"Plants and Flowers",15:"Culture and Religion",16:"Science",17:"Social Issues",18:"Sports",19:"Technology",20:"Transport",21:"Travel"};
+// Shutterstock category names (must match their list exactly; 1 or 2 per file)
+const SS_CATS=["Abstract","Animals/Wildlife","Arts","Backgrounds/Textures","Beauty/Fashion","Buildings/Landmarks","Business/Finance","Celebrities","Education","Food and Drink","Healthcare/Medical","Holidays","Industrial","Interiors","Miscellaneous","Nature","Objects","Parks/Outdoor","People","Religion","Science","Signs/Symbols","Sports/Recreation","Technology","Transportation","Vintage"];
+const SS_LC=Object.fromEntries(SS_CATS.map(c=>[c.toLowerCase(),c]));
+// Per-platform limits applied at export time (the editor keeps the full data)
+const LIMITS={adobe:{title:200,kw:49},shutterstock:{desc:200,kw:50},freepik:{kw:50},vecteezy:{kw:50}};
+const MAX_TITLE=200, MAX_DESC=200;
+const MODELS={gemini:["gemini-3.5-flash-lite","gemini-flash-latest","gemini-flash-lite-latest"],grok:["grok-4","grok-4-fast","grok-2-vision-1212"]};
+
+// File types
+const IMG_NATIVE=[".jpg",".jpeg",".png",".webp",".gif",".bmp",".avif"];
+const IMG_SPECIAL=[".tif",".tiff",".psd"];
+const VECTOR=[".svg",".eps",".ai",".pdf"];
+const VIDEO=[".mp4",".mov",".m4v",".webm",".mpg",".mpeg",".avi",".mkv",".wmv",".mxf"];
+const ALL=[...IMG_NATIVE,...IMG_SPECIAL,...VECTOR,...VIDEO];
+const JPG=[".jpg",".jpeg"];
+
+const $=id=>document.getElementById(id);
+function log(m){const el=$("log"),t=new Date().toLocaleTimeString();el.textContent+="["+t+"] "+m+"\n";el.scrollTop=el.scrollHeight;console.log(m)}
+window.addEventListener("error",e=>log("Page error: "+e.message));
+window.addEventListener("unhandledrejection",e=>log("Unhandled: "+(e.reason&&e.reason.message||e.reason)));
+const store={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const stem=n=>n.replace(/\.[^.]+$/,"");
+const ext=n=>(n.match(/\.[^.]+$/)||[""])[0].toLowerCase();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const loaded={};
+function loadScript(url){
+  return loaded[url]||(loaded[url]=new Promise((res,rej)=>{const s=document.createElement("script");s.src=url;s.onload=res;
+    s.onerror=()=>{delete loaded[url];rej(new Error("could not load "+url+" (needs internet)"))};document.head.appendChild(s)}));
+}
+
+let items=[];  // see addFiles for fields
+let running=false, stopFlag=false;
+
+// ======================================================================
+// Settings (persisted in this browser)
+// ======================================================================
+function fillModels(){
+  const p=$("provider").value;
+  $("models").innerHTML=MODELS[p].map(m=>`<option value="${m}">`).join("");
+  $("model").value=store.get("model3_"+p)||MODELS[p][0];
+  $("apikey").value=store.get("key_"+p);
+}
+["hint","extra","banned","genmodel","kwn","frames","ctype","conc","delay","ext"].forEach(k=>{const v=store.get(k); if(v) $(k).value=v;
+  $(k).addEventListener("input",()=>store.set(k,$(k).value)); $(k).addEventListener("change",()=>store.set(k,$(k).value));});
+$("aigen").checked=store.get("aigen")==="1";
+$("aigen").onchange=()=>{store.set("aigen",$("aigen").checked?"1":"");render()};
+$("provider").value=store.get("provider")||"gemini";
+$("provider").onchange=()=>{store.set("provider",$("provider").value);fillModels()};
+$("model").oninput=()=>store.set("model3_"+$("provider").value,$("model").value);
+$("apikey").oninput=()=>store.set("key_"+$("provider").value,$("apikey").value);
+fillModels();
+
+// ======================================================================
+// File intake: files with the same name (e.g. art.eps + art.jpg) become one item
+// ======================================================================
+function addFiles(list){
+  const groups={}; let skipped=0;
+  for(const f of list){ if(!ALL.includes(ext(f.name))){skipped++;continue}
+    (groups[stem(f.name).toLowerCase()] ||= []).push(f); }
+  if(skipped) log(`Skipped ${skipped} file(s) with unsupported types`);
+  for(const g of Object.values(groups)){
+    const by=arr=>g.find(f=>arr.includes(ext(f.name)));
+    const video=by(VIDEO), vector=by(VECTOR), special=by(IMG_SPECIAL), raster=by(IMG_NATIVE);
+    const main=video||vector||special||raster;
+    let kind=video?"video":vector?"vector":"photo";
+    // what we draw the preview from: a real video first, then a ready-made JPG/PNG, then the file itself
+    const previewFile=video||raster||by([".svg",".pdf",".ai"])||special||by([".eps"]);
+    if(items.some(i=>i.name===main.name)) continue;
+    items.push({id:crypto.randomUUID(),name:main.name,files:g,kind,previewFile,fallbackFile:video?raster:null,
+      previewUrl:"",b64:"",frames:null,info:null,pp:null,
+      title:"",desc:"",keywords:[],cat:8,ss:[],prompt:"",illus:kind==="vector",mature:false,editorial:false,
+      status:"loading",error:""});
+    log(`Added ${main.name} (${Math.round(main.size/1024)} KB${g.length>1?", with "+g.filter(f=>f!==main).map(f=>f.name).join(", "):""})`);
+  }
+  render(); startPreviews();
+}
+const drop=$("drop");
+$("picker").accept=ALL.join(",");
+drop.onclick=()=>$("picker").click();
+$("picker").onchange=e=>{addFiles([...e.target.files]);e.target.value=""};
+drop.ondragover=e=>{e.preventDefault();drop.classList.add("over")};
+drop.ondragleave=()=>drop.classList.remove("over");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over");addFiles([...e.dataTransfer.files])};
+$("clear").onclick=()=>{if(running)return;items=[];render()};
+
+// ======================================================================
+// Preview preparation: everything becomes JPEG base64 (max 1024 px)
+// ======================================================================
+function loadImg(url){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error("cannot decode image"));im.src=url})}
+function toJpegB64(source,w,h,max=1024){
+  const s=Math.min(1,max/Math.max(w,h)); const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(w*s)); c.height=Math.max(1,Math.round(h*s));
+  const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(source,0,0,c.width,c.height);
+  return {b64:c.toDataURL("image/jpeg",0.88).split(",")[1], thumb:c.toDataURL("image/jpeg",0.6)};
+}
+async function fromUrl(url,revoke=true){
+  try{const im=await loadImg(url); return toJpegB64(im,im.naturalWidth||1024,im.naturalHeight||1024)}
+  finally{if(revoke) URL.revokeObjectURL(url)}
+}
+
+// ---------- Ghostscript (WebAssembly) renders EPS / AI inside the browser
+const GS_SOURCES=[
+  "https://cdn.jsdelivr.net/npm/@jspawn/ghostscript-wasm@0.0.2/",
+  "https://cdn.jsdelivr.net/npm/@okathira/ghostpdl-wasm@1.1.0/",
+  "https://unpkg.com/@jspawn/ghostscript-wasm@0.0.2/"];
+const GS={factory:null,wasm:null,base:"",loading:null};
+function gsOpts(logs){
+  return {wasmBinary:GS.wasm.slice(0),noInitialRun:true,locateFile:p=>GS.base+p,
+    print:t=>logs.push(String(t)),printErr:t=>logs.push(String(t))};
+}
+async function findFactory(js){
+  const cands=[];
+  try{
+    const m={exports:{}};
+    const r=new Function("module","exports","require","define",js+"\n;return (typeof Module!=='undefined'?Module:undefined);")(m,m.exports,undefined,undefined);
+    const x=m.exports; cands.push(x,x&&x.default,x&&x.Module,r);
+    if(x&&typeof x==="object") cands.push(...Object.values(x));
+  }catch(err){ if(!(err instanceof SyntaxError)) log("Engine: script threw: "+err.message); }
+  const f=cands.find(c=>typeof c==="function"); if(f) return f;
+  const url=URL.createObjectURL(new Blob([js],{type:"text/javascript"}));
+  try{ const mod=await import(url); return mod.default||mod.Module||Object.values(mod).find(v=>typeof v==="function"); }
+  catch(err){ log("Engine: ES-module load failed: "+err.message); }
+  finally{ URL.revokeObjectURL(url); }
+  return null;
+}
+function gsLoad(){
+  if(!GS.loading) GS.loading=gsLoadReal().catch(e=>{GS.loading=null;throw e});
+  return GS.loading;
+}
+async function gsLoadReal(){
+  const errs=[];
+  for(const base of GS_SOURCES){
+    try{
+      $("engine").textContent="Downloading Ghostscript engine (first time only, ~15 MB)...";
+      log("Engine: downloading from "+base);
+      const [js,wasm]=await Promise.all([
+        fetch(base+"gs.js").then(r=>{if(!r.ok)throw new Error("gs.js HTTP "+r.status);return r.text()}),
+        fetch(base+"gs.wasm").then(r=>{if(!r.ok)throw new Error("gs.wasm HTTP "+r.status);return r.arrayBuffer()})]);
+      const factory=await findFactory(js);
+      if(typeof factory!=="function") throw new Error("unknown engine format");
+      GS.factory=factory; GS.wasm=wasm; GS.base=base;
+      const probe=await factory(gsOpts([]));
+      if(!probe||!probe.FS||typeof probe.callMain!=="function") throw new Error("engine started but has no FS/callMain");
+      log("Engine: ready"); $("engine").textContent="Ghostscript engine ready"; return;
+    }catch(e){
+      errs.push(base+" -> "+(e&&e.message||e)); log("Engine failed: "+(e&&e.message||e));
+      GS.factory=null; GS.wasm=null;
+    }
+  }
+  $("logbox").open=true; $("engine").textContent="Ghostscript engine failed to load (see activity log below)";
+  throw new Error("Ghostscript engine did not load: "+errs.join(" | "));
+}
+function pickDpi(bytes){
+  const head=new TextDecoder("latin1").decode(bytes.subarray(0,Math.min(bytes.length,60000)));
+  const m=head.match(/%%BoundingBox:\s*(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)/);
+  if(!m) return 96;
+  const big=Math.max(+m[3]-+m[1],+m[4]-+m[2]);
+  return big>0?Math.round(Math.min(300,Math.max(20,72*1024/big))):96;
+}
+async function gsRender(file){
+  await gsLoad();
+  const data=new Uint8Array(await file.arrayBuffer()), e=ext(file.name), logs=[];
+  const inst=await GS.factory(gsOpts(logs));
+  const inPath="/tmp/in"+e, outPath="/tmp/out.png";
+  try{inst.FS.mkdir("/tmp")}catch(_){}
+  inst.FS.writeFile(inPath,data);
+  const args=["-q","-dNOPAUSE","-dBATCH","-dNOSAFER","-sDEVICE=png16m","-r"+pickDpi(data),
+    "-dTextAlphaBits=4","-dGraphicsAlphaBits=4","-dFirstPage=1","-dLastPage=1"];
+  if(e===".eps") args.push("-dEPSCrop");
+  args.push("-sOutputFile="+outPath,inPath);
+  try{ await inst.callMain(args); }
+  catch(err){ const msg=String(err&&(err.message||err.name)||err); if(!/exit/i.test(msg)) logs.push(msg); }
+  let out; try{out=inst.FS.readFile(outPath)}catch(_){
+    log("Ghostscript output for "+file.name+": "+logs.join(" | ").slice(0,400));
+    throw new Error("Ghostscript could not render this file"+(logs.length?": "+logs.slice(-2).join(" "):""));
+  }
+  return fromUrl(URL.createObjectURL(new Blob([out],{type:"image/png"})));
+}
+async function pdfPrepare(file){
+  if(!window.pdfjsLib) throw new Error("pdf.js not loaded (needs internet)");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  const page=await pdf.getPage(1); const vp0=page.getViewport({scale:1});
+  const sc=1024/Math.max(vp0.width,vp0.height); const vp=page.getViewport({scale:sc});
+  const c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height;
+  const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:x,viewport:vp}).promise;
+  return toJpegB64(c,c.width,c.height);
+}
+// ---------- TIFF: native where the browser supports it (Safari), otherwise UTIF.js
+async function tiffPrepare(file){
+  try{ return await fromUrl(URL.createObjectURL(file)); }catch(_){}
+  await loadScript("https://cdn.jsdelivr.net/npm/pako@1/dist/pako.min.js");
+  await loadScript("https://cdn.jsdelivr.net/npm/utif@3/UTIF.js");
+  const buf=await file.arrayBuffer(); const ifds=UTIF.decode(buf);
+  const page=ifds.find(i=>i.width*i.height>0)||ifds[0]; UTIF.decodeImage(buf,page);
+  const rgba=UTIF.toRGBA8(page); const c=document.createElement("canvas"); c.width=page.width; c.height=page.height;
+  c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,0,page.width*page.height*4),page.width,page.height),0,0);
+  return toJpegB64(c,c.width,c.height);
+}
+// ---------- PSD: the flattened composite (needs "Maximize compatibility" when saving in Photoshop)
+async function psdPrepare(file){
+  await loadScript("https://cdn.jsdelivr.net/npm/ag-psd/dist/bundle.js");
+  const psd=agPsd.readPsd(await file.arrayBuffer(),{skipLayerImageData:true,skipThumbnail:true});
+  if(!psd.canvas) throw new Error("PSD has no flattened image - re-save with 'Maximize compatibility' or drop a same-name JPG with it");
+  return toJpegB64(psd.canvas,psd.canvas.width,psd.canvas.height);
+}
+// ---------- Video: sample N frames evenly through the clip
+function seek(v,t){return new Promise((res,rej)=>{const to=setTimeout(()=>rej(new Error("video seek timed out")),15000);
+  v.onseeked=()=>{clearTimeout(to);res()}; v.currentTime=t;})}
+async function videoPrepare(file){
+  const url=URL.createObjectURL(file), v=document.createElement("video");
+  v.muted=true; v.playsInline=true; v.preload="auto"; v.src=url;
+  try{
+    await new Promise((res,rej)=>{const to=setTimeout(()=>rej(new Error("video did not load in 30 s")),30000);
+      v.onloadeddata=()=>{clearTimeout(to);res()};
+      v.onerror=()=>{clearTimeout(to);rej(new Error("this browser cannot decode the video codec (ProRes, AVI, MXF... are not supported). Drop a same-name JPG frame with it."))}});
+    const w=v.videoWidth,h=v.videoHeight,dur=v.duration;
+    if(!w||!h) throw new Error("video has no picture track the browser can read");
+    const n=Math.max(1,Math.min(8,+$("frames").value||4)), frames=[]; let thumb="";
+    for(let i=0;i<n;i++){
+      await seek(v,Math.min(dur-0.05,Math.max(0,dur*(i+0.5)/n)));
+      const f=toJpegB64(v,w,h,n>1?768:1024); frames.push(f.b64); if(i===Math.floor((n-1)/2)) thumb=f.thumb;
+    }
+    return {b64:frames[Math.floor((n-1)/2)],thumb,frames,info:{w,h,dur}};
+  }finally{ v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
+}
+async function prepare(file){
+  const e=ext(file.name);
+  if(VIDEO.includes(e)) return videoPrepare(file);
+  if(e===".eps") return gsRender(file);
+  if(e===".ai"){
+    try{ return await gsRender(file); }
+    catch(err){ log("Ghostscript failed for "+file.name+" ("+err.message+"), trying the PDF reader..."); return await pdfPrepare(file); }
+  }
+  if(e===".pdf") return pdfPrepare(file);
+  if(e===".tif"||e===".tiff") return tiffPrepare(file);
+  if(e===".psd") return psdPrepare(file);
+  if(e===".svg"){
+    let t=await file.text();
+    if(!/\swidth=/.test(t.slice(0,600))) t=t.replace(/<svg/,'<svg width="1024" height="1024"');
+    return fromUrl(URL.createObjectURL(new Blob([t],{type:"image/svg+xml"})));
+  }
+  return fromUrl(URL.createObjectURL(file));
+}
+
+// previews are made one by one as soon as files are added, so you can check them before spending AI calls
+let previewing=false;
+function ensurePreview(it){ return it.pp||(it.pp=makePreview(it)); }
+async function makePreview(it){
+  it.status="loading"; it.error=""; render();
+  const t0=performance.now();
+  try{
+    let r;
+    try{ r=await prepare(it.previewFile); }
+    catch(e){ if(!it.fallbackFile) throw e;
+      log(`${it.name}: ${e.message} Using ${it.fallbackFile.name} instead.`); r=await prepare(it.fallbackFile); }
+    it.b64=r.b64; it.previewUrl=r.thumb; it.frames=r.frames||null; it.info=r.info||it.info; it.status="queued";
+    log(`Preview ready: ${it.name}${r.frames?` (${r.frames.length} frames)`:""} (${Math.round(performance.now()-t0)} ms)`);
+  }catch(e){
+    it.status="error"; it.error=e.message||String(e); it.pp=null;
+    log(`Preview FAILED: ${it.name}: ${it.error}`);
+  }
+  render();
+}
+async function startPreviews(){
+  if(previewing) return; previewing=true;
+  try{ let it; while((it=items.find(i=>i.status==="loading"&&!i.pp))) await ensurePreview(it); }
+  finally{ previewing=false; }
+}
+window.showBig=id=>{const it=items.find(i=>i.id===id); if(!it||!it.b64) return;
+  const imgs=it.frames||[it.b64], lb=$("lb");
+  lb.classList.toggle("multi",imgs.length>1);
+  lb.innerHTML=imgs.map(b=>`<img src="data:image/jpeg;base64,${b}" alt="">`).join(""); lb.style.display="flex";};
+
+// ======================================================================
+// Model list
+// ======================================================================
+const BAD_MODELS=new Set();
+$("lm").onclick=async()=>{
+  const key=$("apikey").value.trim(), p=$("provider").value;
+  if(!key){alert("Paste your API key first.");return}
+  $("lm").disabled=true; $("lm").textContent="Loading...";
+  try{
+    const r=p==="gemini"
+      ? await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",{headers:{"x-goog-api-key":key}})
+      : await fetch("https://api.x.ai/v1/models",{headers:{"Authorization":"Bearer "+key}});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||j.error||("HTTP "+r.status));
+    let names=p==="gemini"
+      ? (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""))
+      : (j.data||[]).map(m=>m.id);
+    names=names.filter(n=>!/tts|image|embed|live|audio|veo|imagen|aqa|robot|computer|native/i.test(n));
+    if(!names.length) throw new Error("no usable models returned");
+    names.sort((a,b)=>(/lite/.test(b)-/lite/.test(a))||a.localeCompare(b));
+    $("models").innerHTML=names.map(m=>`<option value="${m}">`).join("");
+    log("Models for this key: "+names.join(", "));
+    const cur=$("model").value.trim();
+    if(!names.includes(cur)||BAD_MODELS.has(cur)){
+      const pick=names.find(n=>!BAD_MODELS.has(n))||names[0];
+      $("model").value=pick; store.set("model3_"+p,pick); log("Model switched to "+pick);
+    }
+    $("lm").textContent="Found "+names.length;
+  }catch(e){ log("List models failed: "+e.message); alert("Could not list models: "+e.message); $("lm").textContent="List models"; }
+  $("lm").disabled=false;
+};
+
+// ======================================================================
+// AI
+// ======================================================================
+function effKind(it){ const c=$("ctype").value; return c==="auto"?it.kind:c; }
+function fmtDur(s){ s=Math.round(s||0); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
+function buildPrompt(it){
+  const hint=$("hint").value.trim(), kind=effKind(it), aigen=$("aigen").checked;
+  const kwn=Math.max(10,Math.min(50,+$("kwn").value||49));
+  const cats=Object.entries(CATS).map(([k,v])=>`  ${k} = ${v}`).join("\n");
+  const n=(it.frames||[1]).length;
+  let media;
+  if(kind==="video"){
+    const inf=it.info?` (${it.info.w}x${it.info.h}, ${Math.round(it.info.dur)} seconds)`:"";
+    media=`The ${n>1?n+" images are frames sampled in time order from ONE":"image is a frame from a"} stock video clip${inf}. Write metadata for the clip as footage: subject, action and motion, setting, and camera movement (aerial, drone, tracking, pan, time lapse, slow motion) ONLY if it is clearly visible across the frames. Never call it a photo or image. Resolution words like 4K are allowed only when the width is 3840 or more.`;
+  }else if(kind==="vector") media="The image is a preview of a vector illustration (AI/EPS/SVG). Include \"vector\" and \"illustration\" in the keywords.";
+  else if(kind==="illustration") media="The image is a raster illustration or digital artwork. Include \"illustration\" in the keywords.";
+  else media="The image is a stock asset; decide whether it is a real photograph or an illustration / render.";
+  return `You are an expert stock-media metadata writer and SEO specialist who writes for Adobe Stock, Shutterstock, Freepik and Vecteezy.
+${media}
+Return ONLY a JSON object, no markdown:
+{"title":"...","description":"...","keywords":["..."],"category":<number>,"shutterstock_categories":["..."],"is_illustration":<true|false>,"mature":<true|false>${aigen?',"prompt":"..."':""}}
+
+Rules:
+- title: one natural English phrase describing exactly what is visible, 60-150 characters, most important words first. No brand names, no quotes, no trailing period.
+- description: one or two sentences, 80-200 characters, adding detail the title lacks (setting, action, mood, use). Not a keyword list.
+- keywords: exactly ${kwn} single words or short two-word terms ordered from most to least relevant (the first 10 matter most). Include subject, actions, style, colors, mood, concepts and likely buyer uses (presentation, banner, background, social media...). No duplicates, no brand names, no people names, nothing not visible or clearly implied.
+- category: the single best Adobe Stock number from this list:
+${cats}
+- shutterstock_categories: 1 or 2 names copied exactly from: ${SS_CATS.join(", ")}
+- is_illustration: true if drawn, vector, 3D render or digital art; false for a real photograph or real footage.
+- mature: true only for nudity, sexual themes, profanity or graphic violence.${aigen?`
+- prompt: a concise text-to-image prompt (max 300 characters) that would recreate this image.`:""}
+${hint?`\nExtra context from the contributor about this batch: ${hint}\n`:""}`;
+}
+async function callAI(images,prompt){
+  const p=$("provider").value, model=$("model").value.trim(), key=$("apikey").value.trim();
+  let url,headers={"Content-Type":"application/json"},body;
+  if(p==="gemini"){
+    url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    headers["x-goog-api-key"]=key;
+    body={contents:[{parts:[{text:prompt},...images.map(b=>({inline_data:{mime_type:"image/jpeg",data:b}}))]}],
+          generationConfig:{temperature:0.3,responseMimeType:"application/json"}};
+  }else{
+    url="https://api.x.ai/v1/chat/completions"; headers["Authorization"]="Bearer "+key;
+    body={model,temperature:0.3,messages:[{role:"user",content:[
+      ...images.map(b=>({type:"image_url",image_url:{url:"data:image/jpeg;base64,"+b}})),{type:"text",text:prompt}]}]};
+  }
+  const r=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)});
+  const txt=await r.text(); let j; try{j=JSON.parse(txt)}catch(e){j=null}
+  if(!r.ok){const e=new Error((j&&(j.error?.message||j.error))||txt.slice(0,200)||("HTTP "+r.status)); e.status=r.status; throw e}
+  const out=p==="gemini"? j.candidates?.[0]?.content?.parts?.map(x=>x.text).join("") : j.choices?.[0]?.message?.content;
+  if(!out) throw new Error("empty response (possibly blocked by safety filter)");
+  return out;
+}
+function parseJSON(t){
+  t=t.trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+  const m=t.match(/\{[\s\S]*\}/); return JSON.parse(m?m[0]:t);
+}
+const list=id=>$(id).value.toLowerCase().split(",").map(s=>s.trim()).filter(Boolean);
+const hasBanned=(text,banned)=>banned.some(b=>new RegExp("(^|[^\\p{L}\\p{N}])"+b.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"($|[^\\p{L}\\p{N}])","iu").test(text));
+function cleanText(s,max,banned){
+  s=String(s||"").replace(/\s+/g," ").trim().replace(/^"|"$/g,"").replace(/\.$/,"");
+  if(banned.length) s=s.split(" ").filter(w=>!hasBanned(w,banned)).join(" ");
+  if(s.length>max) s=s.slice(0,max).replace(/\s+\S*$/,"");
+  return s;
+}
+function cleanMeta(d,it){
+  const banned=list("banned"), extra=list("extra"), kwn=Math.max(10,Math.min(50,+$("kwn").value||49));
+  let raw=Array.isArray(d.keywords)?d.keywords:String(d.keywords||"").split(",");
+  raw=raw.map(k=>String(k).toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu,"").replace(/\s+/g," ").trim());
+  // "always add" words go right after the AI's top 10, so the keyword limit can never push them out
+  const ordered=[...raw.slice(0,10),...extra,...raw.slice(10)];
+  const seen=new Set(), kws=[];
+  for(const k of ordered){ if(k.length<2||seen.has(k)||hasBanned(k,banned)) continue; seen.add(k); kws.push(k); }
+  let cat=parseInt(d.category,10); if(!CATS[cat]) cat=8;
+  const ss=(Array.isArray(d.shutterstock_categories)?d.shutterstock_categories:String(d.shutterstock_categories||"").split(","))
+    .map(c=>SS_LC[String(c).trim().toLowerCase()]).filter(Boolean).filter((c,i,a)=>a.indexOf(c)===i).slice(0,2);
+  const kind=effKind(it);
+  const illus=kind==="vector"||kind==="illustration"||(kind==="photo"&&$("ctype").value==="auto"&&d.is_illustration===true);
+  return {title:cleanText(d.title,MAX_TITLE,banned),desc:cleanText(d.description,MAX_DESC,banned),
+    keywords:kws.slice(0,kwn),cat,ss:ss.length?ss:["Miscellaneous"],illus,mature:d.mature===true,
+    prompt:$("aigen").checked?String(d.prompt||"").replace(/\s+/g," ").trim().slice(0,500):it.prompt,
+    kind:kind==="photo"&&illus?"illustration":(kind==="illustration"&&!illus?"photo":kind)};
+}
+async function processItem(it){
+  await ensurePreview(it);
+  if(!it.b64) return;
+  it.status="working"; it.error=""; render();
+  log("AI: sending "+it.name+(it.frames?` (${it.frames.length} frames)`:""));
+  try{
+    let lastErr;
+    for(let a=0;a<4;a++){
+      try{ const m=cleanMeta(parseJSON(await callAI(it.frames||[it.b64],buildPrompt(it))),it); Object.assign(it,m); it.status="done"; lastErr=null; break; }
+      catch(e){ lastErr=e; if(e.status===400||e.status===401||e.status===403||e.status===404) break;
+        log(`AI: retry ${a+1} for ${it.name}: ${e.message}`);
+        await sleep(e.status===429?(8000*(a+1)):(2000*(a+1))); }
+    }
+    if(lastErr) throw lastErr;
+    log("AI: done "+it.name);
+  }catch(e){ it.status="error"; it.error=e.message||String(e);
+    if(/failed to fetch|networkerror/i.test(it.error)) it.error="Network/CORS error - check internet and key; Grok often blocks browser calls, use Gemini.";
+    if(/no longer available|not found|not supported|deprecated/i.test(it.error)){ BAD_MODELS.add($("model").value.trim()); it.error+=" -> Click 'List models' and pick another model, then 'Retry failed'."; }
+    log(`AI: FAILED ${it.name}: ${it.error}`); }
+  render();
+}
+async function run(pick){
+  if(running) return;
+  if(!$("apikey").value.trim()){alert("Paste your API key first.");return}
+  running=true; stopFlag=false; setButtons();
+  const queue=items.filter(pick);
+  queue.forEach(i=>{if(i.status==="error"||i.status==="done"){i.status="queued"; if(!i.b64) i.pp=null;}});
+  const conc=Math.max(1,Math.min(8,+$("conc").value||1)), delay=Math.max(0,+$("delay").value||0)*1000;
+  let idx=0;
+  async function worker(){
+    while(!stopFlag&&idx<queue.length){ const it=queue[idx++]; await processItem(it); if(delay&&idx<queue.length) await sleep(delay); }
+  }
+  await Promise.all(Array.from({length:conc},worker));
+  running=false; setButtons(); render();
+}
+$("go").onclick=()=>run(i=>i.status==="queued"||i.status==="loading");
+$("retry").onclick=()=>run(i=>i.status==="error");
+$("stop").onclick=()=>{stopFlag=true};
+
+// ======================================================================
+// Exports
+// ======================================================================
+function outName(it){ const f=$("ext").value; return f? stem(it.name)+f : it.name; }
+const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
+const yn=b=>b?"Yes":"No";
+const cut=(s,n)=>!n||s.length<=n?s:s.slice(0,n).replace(/\s+\S*$/,"");
+function download(name,text,type="text/csv;charset=utf-8",bom=true){
+  const blob=text instanceof Blob?text:new Blob([(bom?"\uFEFF":"")+text],{type});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function csv(rows,sep=","){ return rows.map(r=>r.map(q).join(sep)).join("\r\n")+"\r\n"; }
+const EXPORTS={
+  adobe:d=>{ const L=LIMITS.adobe;
+    download("Adobe_Stock_CSV.csv",csv([["Filename","Title","Keywords","Category","Releases"],
+      ...d.map(i=>[outName(i),cut(i.title,L.title),i.keywords.slice(0,L.kw).join(", "),i.cat,""])])); },
+  shutterstock:d=>{ const L=LIMITS.shutterstock;
+    download("Shutterstock_CSV.csv",csv([["Filename","Description","Keywords","Categories","Illustration","Mature Content","Editorial"],
+      ...d.map(i=>[outName(i),cut(i.desc||i.title,L.desc),i.keywords.slice(0,L.kw).join(","),i.ss.join(","),
+        yn(i.illus&&effKind(i)!=="video"),yn(i.mature),yn(i.editorial)])])); },
+  freepik:d=>{ const L=LIMITS.freepik, model=$("genmodel").value.trim();
+    download("Freepik_CSV.csv",csv([["Filename","Title","Keywords","Prompt","Base-Model"],
+      ...d.map(i=>[outName(i),i.title,i.keywords.slice(0,L.kw).join(","),$("aigen").checked?i.prompt:"",$("aigen").checked?model:""])],";"),undefined,false); },
+  vecteezy:d=>{ const L=LIMITS.vecteezy;
+    download("Vecteezy_CSV.csv",csv([["Filename","Title","Description","Keywords"],
+      ...d.map(i=>[outName(i),i.title,i.desc,i.keywords.slice(0,L.kw).join(",")])])); },
+  generic:d=>{
+    download("Stock_Metadata_All.csv",csv([["Filename","Type","Title","Description","Keywords","Adobe Category","Adobe Category Name","Shutterstock Categories","Illustration","Mature","Editorial","AI Prompt","Width","Height","Duration (s)"],
+      ...d.map(i=>[outName(i),i.kind,i.title,i.desc,i.keywords.join(", "),i.cat,CATS[i.cat],i.ss.join(", "),yn(i.illus),yn(i.mature),yn(i.editorial),i.prompt,
+        i.info?.w||"",i.info?.h||"",i.info?Math.round(i.info.dur*10)/10:""])])); },
+  json:d=>download("Stock_Metadata.json",JSON.stringify(d.map(i=>({filename:outName(i),files:i.files.map(f=>f.name),type:i.kind,
+      title:i.title,description:i.desc,keywords:i.keywords,adobeCategory:i.cat,adobeCategoryName:CATS[i.cat],shutterstockCategories:i.ss,
+      illustration:i.illus,mature:i.mature,editorial:i.editorial,prompt:i.prompt,video:i.info||undefined})),null,2),"application/json",false),
+  embed:async d=>{
+    const jobs=d.flatMap(i=>i.files.filter(f=>JPG.includes(ext(f.name))).map(f=>({i,f})));
+    if(!jobs.length){alert("None of the finished items has a JPG file. Embedding works on .jpg/.jpeg files (including JPG previews dropped next to a vector).");return}
+    const btn=document.querySelector('[data-exp="embed"]'); btn.disabled=true;
+    try{
+      await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+      const zip=new JSZip(); let ok=0;
+      for(const {i,f} of jobs){
+        try{ zip.file(f.name,embedJpeg(new Uint8Array(await f.arrayBuffer()),i),{compression:"STORE"}); ok++; }
+        catch(e){ log(`Embed FAILED ${f.name}: ${e.message}`); }
+      }
+      log(`Embedded metadata into ${ok}/${jobs.length} JPG file(s)`);
+      if(ok) download("JPG_with_metadata.zip",await zip.generateAsync({type:"blob"}));
+    }catch(e){ alert(e.message); log("Embed: "+e.message); }
+    finally{ btn.disabled=false; }
+  }
+};
+document.querySelector(".exports").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-exp]"); if(!b) return;
+  const done=items.filter(i=>i.status==="done");
+  if(!done.length){alert("No finished items yet.");return}
+  EXPORTS[b.dataset.exp](done);
+});
+
+// ---------- Write IPTC (APP13) + XMP (APP1) into a JPEG, keeping EXIF, ICC and other Photoshop data
+const enc=new TextEncoder();
+function concat(parts){ const n=parts.reduce((s,p)=>s+p.length,0), o=new Uint8Array(n); let k=0; for(const p of parts){o.set(p,k);k+=p.length} return o; }
+function utf8Max(s,max){ let b=enc.encode(s); if(b.length<=max) return b; while(b.length>max){ s=s.slice(0,-1); b=enc.encode(s);} return b; }
+function segment(marker,payload){ const len=payload.length+2; if(len>65535) throw new Error("metadata block too large");
+  return concat([new Uint8Array([0xFF,marker,len>>8,len&255]),payload]); }
+function iptcSet(rec,tag,bytes){ return concat([new Uint8Array([0x1C,rec,tag,bytes.length>>8,bytes.length&255]),bytes]); }
+const xmlEsc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function buildXmp(it){
+  const alt=v=>`<rdf:Alt><rdf:li xml:lang="x-default">${xmlEsc(v)}</rdf:li></rdf:Alt>`;
+  const desc=it.desc||it.title;
+  return `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">
+<dc:title>${alt(it.title)}</dc:title>
+<dc:description>${alt(desc)}</dc:description>
+<dc:subject><rdf:Bag>${it.keywords.map(k=>`<rdf:li>${xmlEsc(k)}</rdf:li>`).join("")}</rdf:Bag></dc:subject>
+<photoshop:Headline>${xmlEsc(it.title)}</photoshop:Headline>
+</rdf:Description></rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>`;
+}
+function buildIptc(it){
+  return concat([
+    iptcSet(1,90,new Uint8Array([0x1B,0x25,0x47])),          // coded character set = UTF-8
+    iptcSet(2,0,new Uint8Array([0,4])),                        // record version
+    iptcSet(2,5,utf8Max(it.title,64)),                         // object name (title)
+    iptcSet(2,105,utf8Max(it.title,256)),                      // headline
+    iptcSet(2,120,utf8Max(it.desc||it.title,2000)),            // caption / description
+    ...it.keywords.map(k=>iptcSet(2,25,utf8Max(k,64)))]);      // keywords
+}
+const PS_HDR=enc.encode("Photoshop 3.0\0"), XMP_HDR="http://ns.adobe.com/xap/1.0/\0", XMP_EXT="http://ns.adobe.com/xmp/extension/\0";
+const ascii=(b,n)=>String.fromCharCode(...b.subarray(0,Math.min(n,b.length)));
+function parseIRB(d){ // Photoshop image resource blocks
+  const out=[]; let p=0;
+  while(p+12<=d.length&&ascii(d.subarray(p),4)==="8BIM"){
+    const id=(d[p+4]<<8)|d[p+5]; let q2=p+6; const nl=d[q2]; q2+=1+nl; if((1+nl)%2) q2++;
+    const size=((d[q2]<<24)|(d[q2+1]<<16)|(d[q2+2]<<8)|d[q2+3])>>>0; const end=q2+4+size+(size%2);
+    out.push({id,raw:d.subarray(p,Math.min(end,d.length))}); p=end;
+  }
+  return out;
+}
+function embedJpeg(d,it){
+  if(d[0]!==0xFF||d[1]!==0xD8) throw new Error("not a JPEG file");
+  let p=2; const segs=[]; const psParts=[];
+  while(p<d.length){
+    if(d[p]!==0xFF) throw new Error("unexpected JPEG structure");
+    const m=d[p+1];
+    if(m===0xFF){p++;continue}
+    if(m===0xDA||m===0xD9) break;                 // start of image data: the rest is copied as is
+    if((m>=0xD0&&m<=0xD7)||m===0x01){p+=2;continue}
+    const len=(d[p+2]<<8)|d[p+3], seg=d.subarray(p,p+2+len), pay=d.subarray(p+4,p+2+len);
+    p+=2+len;
+    if(m===0xE1&&(ascii(pay,29)===XMP_HDR||ascii(pay,35)===XMP_EXT)) continue;          // old XMP: replaced
+    if(m===0xED&&ascii(pay,14)==="Photoshop 3.0\0"){ psParts.push(pay.subarray(14)); continue; } // old IPTC: merged
+    segs.push({m,seg,pay});
+  }
+  // keep every Photoshop resource except the old IPTC block (0x0404), e.g. clipping paths
+  const keep=parseIRB(concat(psParts)).filter(r=>r.id!==0x0404).map(r=>r.raw);
+  const iptc=buildIptc(it), sz=iptc.length;
+  const irb=concat([enc.encode("8BIM"),new Uint8Array([4,4,0,0,(sz>>>24)&255,(sz>>16)&255,(sz>>8)&255,sz&255]),iptc,new Uint8Array(sz%2?[0]:[])]);
+  const ps=concat([...keep,irb]), app13=[];
+  for(let k=0;k<ps.length;k+=65000) app13.push(segment(0xED,concat([PS_HDR,ps.subarray(k,k+65000)])));
+  const xmp=segment(0xE1,concat([enc.encode(XMP_HDR),enc.encode(buildXmp(it))]));
+  // place ours after the leading JFIF / EXIF segments
+  let at=0; while(at<segs.length&&(segs[at].m===0xE0||(segs[at].m===0xE1&&ascii(segs[at].pay,4)==="Exif"))) at++;
+  return concat([new Uint8Array([0xFF,0xD8]),...segs.slice(0,at).map(s=>s.seg),xmp,...app13,...segs.slice(at).map(s=>s.seg),d.subarray(p)]);
+}
+
+// ======================================================================
+// UI
+// ======================================================================
+function setButtons(){
+  const ready=items.some(i=>i.status==="queued"||i.status==="loading"), failed=items.some(i=>i.status==="error"), done=items.some(i=>i.status==="done");
+  $("go").disabled=running||!ready; $("retry").disabled=running||!failed;
+  $("stop").disabled=!running; $("expcard").style.display=done?"block":"none";
+  const nd=items.filter(i=>i.status==="done").length, ne=items.filter(i=>i.status==="error").length;
+  $("bar").max=items.length||1; $("bar").value=nd+ne;
+  $("stat").textContent=items.length?`AI: ${nd} done, ${ne} failed, ${items.length} total`:"";
+  const prep=items.filter(i=>i.b64).length, pf=items.filter(i=>i.status==="error"&&!i.b64).length;
+  $("prow").style.display=items.length?"flex":"none";
+  $("pbar").max=items.length||1; $("pbar").value=prep+pf;
+  $("pstat").textContent=`${prep}/${items.length} previews ready`+(pf?`, ${pf} failed`:"");
+}
+function counts(it){
+  const kwN=it.keywords.length, tl=it.title.length, dl=it.desc.length;
+  return {
+    t:[`${tl}/${MAX_TITLE}`+(tl>70?" · Adobe suggests ≤70":""), tl>MAX_TITLE?"bad":tl>70?"warn":""],
+    d:[`${dl}/${MAX_DESC}`, dl>MAX_DESC?"bad":""],
+    k:[`${kwN}/50`+(kwN>49?" · Adobe uses first 49":"")+(kwN&&kwN<7?" · most sites need ≥7":""), kwN>50||(kwN&&kwN<7)?"bad":kwN>49?"warn":""]};
+}
+function render(){
+  setButtons();
+  $("results").style.display=items.length?"block":"none";
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#rows")&&!running) return;
+  const aigen=$("aigen").checked;
+  $("rows").innerHTML=items.map(it=>{
+    const c=counts(it), kind=it.status==="done"?it.kind:effKind(it);
+    const STAGE={loading:"making preview...",queued:"preview ready",working:"asking AI..."};
+    const st=it.status==="done"?'<span class="status-ok">done</span>':it.status==="error"?`<span class="status-err" title="${esc(it.error)}">failed</span><div class="small mute">${esc(it.error).slice(0,260)}</div>`:`<span class="badge">${STAGE[it.status]||it.status}</span>`;
+    const redo=(it.status==="done"||it.status==="error")&&!running?`<div style="margin-top:6px"><button class="sm" data-redo="${it.id}">Redo</button></div>`:"";
+    const vinfo=it.info?`<div class="small mute">▶ ${fmtDur(it.info.dur)} · ${it.info.w}×${it.info.h}</div>`:"";
+    return `<tr data-id="${it.id}">
+      <td>${it.previewUrl?`<img class="th" src="${it.previewUrl}" title="Click to enlarge${it.frames&&it.frames.length>1?" (all frames)":""}" onclick="showBig('${it.id}')">`:`<div class="ph">${it.status==="error"?"no preview":"making preview..."}</div>`}
+        <span class="kind k-${kind}">${kind.toUpperCase()}</span>${vinfo}<div class="fn">${esc(outName(it))}</div>
+        ${it.files.length>1?`<div class="small mute">+ ${it.files.filter(f=>f.name!==it.name).map(f=>esc(f.name)).join(", ")}</div>`:""}</td>
+      <td><div class="sub">Title<span class="cp" data-copy="title">copy</span></div><textarea data-f="title">${esc(it.title)}</textarea><div class="count ${c.t[1]}">${c.t[0]}</div>
+        <div class="sub">Description<span class="cp" data-copy="desc">copy</span></div><textarea data-f="desc">${esc(it.desc)}</textarea><div class="count ${c.d[1]}">${c.d[0]}</div>
+        ${aigen?`<div class="sub">AI prompt (Freepik)<span class="cp" data-copy="prompt">copy</span></div><textarea data-f="prompt">${esc(it.prompt)}</textarea>`:""}</td>
+      <td><div class="sub">Keywords<span class="cp" data-copy="kw">copy</span></div><textarea data-f="kw" style="min-height:150px">${esc(it.keywords.join(", "))}</textarea><div class="count ${c.k[1]}">${c.k[0]}</div></td>
+      <td><div class="sub" style="margin-top:0">Adobe Stock</div><select data-f="cat">${Object.entries(CATS).map(([k,v])=>`<option value="${k}" ${+k===it.cat?"selected":""}>${k} - ${v}</option>`).join("")}</select>
+        <div class="sub">Shutterstock (1-2)</div><select data-f="ss0"><option value="">-</option>${SS_CATS.map(s=>`<option ${it.ss[0]===s?"selected":""}>${s}</option>`).join("")}</select>
+        <select data-f="ss1" style="margin-top:4px"><option value="">-</option>${SS_CATS.map(s=>`<option ${it.ss[1]===s?"selected":""}>${s}</option>`).join("")}</select>
+        <div class="fl"><label class="inline"><input type="checkbox" data-f="illus" ${it.illus?"checked":""}> Illustration</label>
+          <label class="inline"><input type="checkbox" data-f="mature" ${it.mature?"checked":""}> Mature content</label>
+          <label class="inline"><input type="checkbox" data-f="editorial" ${it.editorial?"checked":""}> Editorial</label></div></td>
+      <td>${st}${redo}</td></tr>`}).join("");
+}
+$("rows").addEventListener("input",e=>{
+  const tr=e.target.closest("tr"); const it=items.find(i=>i.id===tr.dataset.id); if(!it) return;
+  const f=e.target.dataset.f, v=e.target.value;
+  if(f==="title") it.title=v;
+  if(f==="desc") it.desc=v;
+  if(f==="prompt") it.prompt=v;
+  if(f==="kw") it.keywords=v.split(",").map(s=>s.trim()).filter(Boolean);
+  if(f==="cat") it.cat=+v;
+  if(f==="ss0"||f==="ss1"){ const s=[...it.ss]; s[f==="ss0"?0:1]=v; it.ss=s.filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i); }
+  if(f==="illus"||f==="mature"||f==="editorial") it[f]=e.target.checked;
+  const c=counts(it), cs=tr.querySelectorAll(".count");
+  [c.t,c.d,c.k].forEach((x,n)=>{ if(cs[n]){cs[n].textContent=x[0]; cs[n].className="count "+x[1];} });
+});
+$("rows").addEventListener("click",e=>{
+  const cp=e.target.closest("[data-copy]"), rd=e.target.closest("[data-redo]");
+  if(cp){ const it=items.find(i=>i.id===cp.closest("tr").dataset.id); const k=cp.dataset.copy;
+    const text=k==="kw"?it.keywords.join(", "):k==="title"?it.title:k==="desc"?it.desc:it.prompt;
+    navigator.clipboard.writeText(text).then(()=>{cp.textContent="copied";setTimeout(()=>cp.textContent="copy",1200)}); }
+  if(rd){ const id=rd.dataset.redo; run(i=>i.id===id); }
+});
+["ext","ctype"].forEach(k=>$(k).addEventListener("change",render));
+render();
+</script>
+</body>
+</html>
